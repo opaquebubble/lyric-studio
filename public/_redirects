@@ -1,4 +1,5 @@
-# Fallback if netlify.toml redirects aren't applied
-/api/*  /.netlify/functions/api/:splat  200
+# Rewrite API to the function root (path is read from the original URL inside the function)
+/api/*  /.netlify/functions/api  200
+/api    /.netlify/functions/api  200
 /editor   /editor/index.html   200
 /editor/  /editor/index.html   200

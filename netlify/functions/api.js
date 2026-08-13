@@ -125,39 +125,96 @@ function json(statusCode, body) {
   };
 }
 
+function headerMap(event) {
+  const headers = event.headers || {};
+  const h = {};
+  Object.keys(headers).forEach((k) => {
+    h[String(k).toLowerCase()] = headers[k];
+  });
+  return h;
+}
+
+/**
+ * Resolve API subpath after Netlify rewrite.
+ * Redirect is always `/.netlify/functions/api` (no trailing segments),
+ * so we prefer the *original* URL from rawUrl / forwarded headers.
+ */
 function getPath(event) {
-  // /api/transcribe/start  or  /.netlify/functions/api/transcribe/start
-  let p =
-    event.path ||
-    event.rawUrl ||
-    (event.rawPath ? String(event.rawPath) : "") ||
-    "";
-  try {
-    if (event.rawUrl) p = new URL(event.rawUrl).pathname;
-  } catch (_) {}
-  p = String(p).split("?")[0];
-  p = p.replace(/^\/\.netlify\/functions\/api\/?/, "/");
-  p = p.replace(/^\/api\/?/, "/");
-  if (!p.startsWith("/")) p = "/" + p;
-  return p.replace(/\/+$/, "") || "/";
+  const h = headerMap(event);
+  const candidates = [];
+
+  // 1) Explicit client path (most reliable through Netlify rewrites)
+  const qs = event.queryStringParameters || {};
+  if (qs.__path || qs.path) {
+    candidates.push(String(qs.__path || qs.path));
+  }
+
+  // 2) Full original URL
+  if (event.rawUrl) {
+    try {
+      candidates.push(new URL(event.rawUrl).pathname);
+    } catch (_) {}
+  }
+
+  // 3) Common proxy / CDN headers
+  for (const key of [
+    "x-forwarded-uri",
+    "x-original-uri",
+    "x-rewrite-url",
+    "x-netlify-original-pathname",
+  ]) {
+    if (h[key]) candidates.push(String(h[key]).split("?")[0]);
+  }
+
+  // 4) event.path / rawPath (may already be rewritten to /.netlify/functions/api)
+  if (event.path) candidates.push(String(event.path));
+  if (event.rawPath) candidates.push(String(event.rawPath));
+
+  const normalize = (raw) => {
+    let p = String(raw || "").split("?")[0];
+    // Strip host if a full path somehow includes it
+    p = p.replace(/^https?:\/\/[^/]+/i, "");
+    p = p.replace(/^\/\.netlify\/functions\/api\/?/, "/");
+    p = p.replace(/^\/api\/?/, "/");
+    if (!p.startsWith("/")) p = "/" + p;
+    p = p.replace(/\/+$/, "") || "/";
+    // Ignore pure function root
+    if (p === "/" || p === "/api") return null;
+    return p;
+  };
+
+  for (const c of candidates) {
+    const n = normalize(c);
+    if (n && n !== "/") return n;
+  }
+
+  // Health at bare /api
+  return "/";
+}
+
+function bodyBuffer(event) {
+  if (event.body == null || event.body === "") {
+    return Buffer.alloc(0);
+  }
+  if (Buffer.isBuffer(event.body)) return event.body;
+  if (event.isBase64Encoded) {
+    return Buffer.from(String(event.body), "base64");
+  }
+  // Some runtimes send binary as latin1 string when not base64-flagged
+  return Buffer.from(String(event.body), "latin1");
 }
 
 function parseMultipart(event) {
   return new Promise((resolve, reject) => {
-    const headers = event.headers || {};
-    // Netlify lowercases headers sometimes
-    const h = {};
-    Object.keys(headers).forEach((k) => {
-      h[k.toLowerCase()] = headers[k];
-    });
-    const ct = h["content-type"] || h["Content-Type"];
-    if (!ct || !String(ct).includes("multipart/form-data")) {
+    const h = headerMap(event);
+    const ct = h["content-type"] || "";
+    if (!ct || !String(ct).toLowerCase().includes("multipart/form-data")) {
       return reject(new Error("Expected multipart/form-data"));
     }
 
     const bb = Busboy({
       headers: { "content-type": ct },
-      limits: { fileSize: 25 * 1024 * 1024 }, // Netlify body limits still apply (~6MB free)
+      limits: { fileSize: 8 * 1024 * 1024, files: 1 },
     });
     const result = { file: null, fields: {} };
     let fileTooBig = false;
@@ -169,10 +226,14 @@ function parseMultipart(event) {
         fileTooBig = true;
       });
       file.on("end", () => {
+        const filename =
+          (info && (info.filename || info.fileName)) || "track.mp3";
+        const mimeType =
+          (info && (info.mimeType || info.mime)) || "audio/mpeg";
         result.file = {
           buffer: Buffer.concat(chunks),
-          filename: info.filename || "track.mp3",
-          mimeType: info.mimeType || "audio/mpeg",
+          filename,
+          mimeType,
         };
       });
     });
@@ -184,17 +245,61 @@ function parseMultipart(event) {
       if (fileTooBig) {
         reject(
           new Error(
-            "File too large for Netlify Functions (try a shorter clip, or run the Node server / external API host)."
+            "File too large for Netlify (max ~6MB on free tier). Try a shorter clip, Demo mode, or import SRT/.vls."
           )
         );
       } else resolve(result);
     });
 
-    const body = event.isBase64Encoded
-      ? Buffer.from(event.body || "", "base64")
-      : Buffer.from(event.body || "", "utf8");
-    bb.end(body);
+    const buf = bodyBuffer(event);
+    if (!buf.length) {
+      return reject(
+        new Error(
+          "Empty upload body. File may exceed Netlify’s request size limit (~6MB free)."
+        )
+      );
+    }
+    bb.end(buf);
   });
+}
+
+/** JSON body with base64 file — more reliable than multipart on some hosts */
+function parseJsonUpload(event) {
+  const body = parseJsonBody(event);
+  if (!body || (!body.data && !body.fileBase64 && !body.audioBase64)) {
+    return null;
+  }
+  const b64 = String(body.data || body.fileBase64 || body.audioBase64 || "");
+  const cleaned = b64.replace(/^data:[^;]+;base64,/, "").replace(/\s/g, "");
+  if (!cleaned) return null;
+  let buffer;
+  try {
+    buffer = Buffer.from(cleaned, "base64");
+  } catch {
+    throw new Error("Invalid base64 audio payload");
+  }
+  if (!buffer.length) throw new Error("Empty audio payload");
+  return {
+    file: {
+      buffer,
+      filename: body.filename || body.name || "track.mp3",
+      mimeType: body.mimeType || body.type || "audio/mpeg",
+    },
+    fields: body,
+  };
+}
+
+async function parseUpload(event) {
+  const h = headerMap(event);
+  const ct = String(h["content-type"] || "").toLowerCase();
+  if (ct.includes("application/json")) {
+    const parsed = parseJsonUpload(event);
+    if (!parsed || !parsed.file) {
+      throw new Error("JSON upload requires { filename, mimeType, data: base64 }");
+    }
+    return parsed;
+  }
+  return parseMultipart(event);
 }
 
 function parseJsonBody(event) {
@@ -280,17 +385,17 @@ async function handleTranscribeStart(event) {
         "No AudioShake API key available. Set AUDIOSHAKE_API_KEY in Netlify env, or package a key in lib/audioshake.js.",
     });
   }
-  const { file } = await parseMultipart(event);
+  const { file } = await parseUpload(event);
   if (!file || !file.buffer || !file.buffer.length) {
     return json(400, { ok: false, error: "No file uploaded. Drop an MP3." });
   }
-  // Soft warning near Netlify body limits
   if (file.buffer.length > 5.5 * 1024 * 1024) {
-    console.warn(
-      "[netlify] upload is large (",
-      file.buffer.length,
-      "bytes) — may fail on Free tier body limits"
-    );
+    return json(413, {
+      ok: false,
+      error:
+        "File too large for Netlify free tier (~6MB max). Use a shorter clip, Demo mode, or import SRT / .vls.",
+      bytes: file.buffer.length,
+    });
   }
   const asset = await ash.uploadAsset(
     file.buffer,
@@ -486,7 +591,8 @@ exports.handler = async (event) => {
   const method = (event.httpMethod || "GET").toUpperCase();
 
   try {
-    if (path === "/health" || path === "/") {
+    // Bare function hit or /api → health (useful for deploy checks)
+    if (path === "/health" || path === "/" || path === "") {
       return handleHealth();
     }
     if (path === "/structure" && method === "POST") {

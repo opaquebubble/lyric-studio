@@ -8,19 +8,26 @@
 
 [functions]
   node_bundler = "esbuild"
-  # Multiphase transcription: each call finishes in seconds (platform default timeout is fine).
 
-# Optional per-function settings (do not put bare timeout= under [functions] — Netlify rejects it)
+# Bundle shared AudioShake helpers into the API function
 [functions.api]
   included_files = ["lib/**"]
 
 [build.environment]
   NODE_VERSION = "20"
 
-# API → serverless functions
+# IMPORTANT: rewrite to the function NAME only (no path after it).
+# Extra segments after /.netlify/functions/api break routing on Netlify.
+# The function reads the original path from event.rawUrl / headers.
 [[redirects]]
   from = "/api/*"
-  to = "/.netlify/functions/api/:splat"
+  to = "/.netlify/functions/api"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api"
+  to = "/.netlify/functions/api"
   status = 200
   force = true
 

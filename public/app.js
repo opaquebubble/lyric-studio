@@ -148,15 +148,38 @@ function showError(message) {
  * @param {File} file
  * @returns {Promise<object>} final result payload
  */
+/** Netlify rewrites /api/* → function root; pass __path so routing never gets lost. */
+function apiUrl(path, query) {
+  const p = path.startsWith("/") ? path : `/${path}`;
+  const qs = new URLSearchParams({ __path: p, ...(query || {}) });
+  return `/api${p}?${qs.toString()}`;
+}
+
+async function readApiJson(res) {
+  const text = await res.text();
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    // HTML error pages from Netlify
+    const snip = text.replace(/\s+/g, " ").slice(0, 160);
+    throw new Error(
+      res.ok
+        ? `Bad JSON from API: ${snip}`
+        : `API error (${res.status}): ${snip}`
+    );
+  }
+}
+
 async function pollTaskUntilDone(taskId, onTick) {
   const maxWait = 15 * 60 * 1000;
   const start = Date.now();
   let delay = 2000;
   while (Date.now() - start < maxWait) {
     const res = await fetch(
-      `/api/transcribe/poll?taskId=${encodeURIComponent(taskId)}`
+      apiUrl("/transcribe/poll", { taskId: String(taskId) })
     );
-    const data = await res.json().catch(() => ({}));
+    const data = await readApiJson(res);
     if (!res.ok) {
       throw new Error(data.error || `Poll failed (${res.status})`);
     }
@@ -174,20 +197,65 @@ async function pollTaskUntilDone(taskId, onTick) {
   throw new Error("Timed out waiting for AudioShake (15 min).");
 }
 
+const NETLIFY_UPLOAD_MAX = 5.5 * 1024 * 1024;
+
+async function fileToBase64(file) {
+  const buf = await file.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  const chunk = 0x8000;
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
 async function transcribeWithProgress(file) {
   // 1) Upload + start line transcription
   setStatus("Uploading…", file.name || "audio");
   setPipelineStep("upload", "active", 0.05);
-  const form = new FormData();
-  form.append("file", file, file.name || "track.mp3");
 
-  const startRes = await fetch("/api/transcribe/start", {
-    method: "POST",
-    body: form,
-  });
-  const startData = await startRes.json().catch(() => ({}));
+  if (file.size > NETLIFY_UPLOAD_MAX) {
+    const mb = (file.size / (1024 * 1024)).toFixed(1);
+    throw new Error(
+      `File is ${mb}MB — Netlify free tier caps uploads around 6MB. Use a shorter clip, Demo mode, or import SRT / .vls.`
+    );
+  }
+
+  // Prefer JSON+base64 on Netlify (multipart bodies are flaky through the CDN).
+  // Fall back to multipart FormData for local Node.
+  let startRes;
+  let startData;
+  try {
+    const b64 = await fileToBase64(file);
+    startRes = await fetch(apiUrl("/transcribe/start"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        filename: file.name || "track.mp3",
+        mimeType: file.type || "audio/mpeg",
+        data: b64,
+      }),
+    });
+    startData = await readApiJson(startRes);
+  } catch (err) {
+    // Retry multipart once
+    const form = new FormData();
+    form.append("file", file, file.name || "track.mp3");
+    startRes = await fetch(apiUrl("/transcribe/start"), {
+      method: "POST",
+      body: form,
+      headers: { Accept: "application/json" },
+    });
+    startData = await readApiJson(startRes).catch(() => ({}));
+    if (!startRes.ok) {
+      throw new Error(
+        startData.error || err.message || `Upload failed (${startRes.status})`
+      );
+    }
+  }
+
   if (!startRes.ok) {
-    // Legacy fallback: long NDJSON stream (local older servers only)
     if (startRes.status === 404) {
       return transcribeWithLegacyStream(file);
     }
@@ -206,9 +274,9 @@ async function transcribeWithProgress(file) {
 
   // 3) Fetch line results
   const linesRes = await fetch(
-    `/api/transcribe/lines?taskAId=${encodeURIComponent(startData.taskAId)}`
+    apiUrl("/transcribe/lines", { taskAId: String(startData.taskAId) })
   );
-  const linesData = await linesRes.json().catch(() => ({}));
+  const linesData = await readApiJson(linesRes);
   if (!linesRes.ok) {
     throw new Error(linesData.error || `Lines fetch failed (${linesRes.status})`);
   }
@@ -218,15 +286,15 @@ async function transcribeWithProgress(file) {
   setPipelineStep("words", "active", 0.05);
 
   // 4) Start word alignment
-  const alignRes = await fetch("/api/transcribe/align", {
+  const alignRes = await fetch(apiUrl("/transcribe/align"), {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({
       assetId: startData.assetId,
       linesA: linesData.linesA || [],
     }),
   });
-  const alignData = await alignRes.json().catch(() => ({}));
+  const alignData = await readApiJson(alignRes);
   if (!alignRes.ok) {
     throw new Error(alignData.error || `Align start failed (${alignRes.status})`);
   }
@@ -241,16 +309,16 @@ async function transcribeWithProgress(file) {
   setPipelineStep("merge", "active", 0.4);
 
   // 6) Finish / merge
-  const finishRes = await fetch("/api/transcribe/finish", {
+  const finishRes = await fetch(apiUrl("/transcribe/finish"), {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({
       taskAId: startData.taskAId,
       taskBId: alignData.taskBId,
       filename: startData.filename || file.name || "track.mp3",
     }),
   });
-  const payload = await finishRes.json().catch(() => ({}));
+  const payload = await readApiJson(finishRes);
   if (!finishRes.ok) {
     throw new Error(payload.error || `Finish failed (${finishRes.status})`);
   }
