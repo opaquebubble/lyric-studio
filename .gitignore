@@ -1,0 +1,14 @@
+node_modules/
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
+.netlify/
+.vscode/
+.idea/
+dist/
+tmp/
+temp/
+uploads/
+*.local

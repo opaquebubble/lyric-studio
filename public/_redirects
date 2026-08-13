@@ -1,0 +1,4 @@
+# Fallback if netlify.toml redirects aren't applied
+/api/*  /.netlify/functions/api/:splat  200
+/editor   /editor/index.html   200
+/editor/  /editor/index.html   200

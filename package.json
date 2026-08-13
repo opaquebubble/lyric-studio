@@ -1,0 +1,29 @@
+{
+  "name": "lyric-studio",
+  "version": "1.0.0",
+  "description": "Drop an MP3 → dual line+word transcription → lyric video editor (AudioShake + Lyric Canvas)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "netlify:dev": "npx netlify dev"
+  },
+  "keywords": [
+    "lyrics",
+    "karaoke",
+    "audioshake",
+    "srt",
+    "lyric-video",
+    "netlify"
+  ],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "busboy": "^1.6.0",
+    "express": "^5.2.1",
+    "form-data": "^4.0.6",
+    "multer": "^2.2.0",
+    "node-fetch": "^2.7.0"
+  }
+}

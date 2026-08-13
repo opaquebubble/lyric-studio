@@ -1,0 +1,41 @@
+# Lyric Studio — Netlify deploy
+# Static UI from public/ + serverless API under /api/*
+
+[build]
+  publish = "public"
+  command = "npm install"
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+  # Multiphase transcription: each call should finish in seconds.
+  # Raise on Pro if needed (default free ~10s, Pro ~26s).
+  timeout = 26
+
+[build.environment]
+  NODE_VERSION = "20"
+
+# API → serverless functions
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api/:splat"
+  status = 200
+  force = true
+
+# Editor pretty URLs
+[[redirects]]
+  from = "/editor"
+  to = "/editor/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/editor/"
+  to = "/editor/index.html"
+  status = 200
+
+# Security headers (basic)
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"

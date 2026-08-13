@@ -1,0 +1,177 @@
+/* Studio shell — plugs transcription module into video editor module */
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+#studio {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.module-video {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background: #07060b;
+}
+
+.module-video.hidden {
+  display: none !important;
+}
+
+.module-transcribe.hidden {
+  display: none !important;
+}
+
+.video-chrome {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: #0e0c14;
+  flex-shrink: 0;
+}
+
+.video-chrome-label {
+  font-size: 13px;
+  color: #9b93b0;
+}
+
+.video-frame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  min-height: 0;
+  background: #07060b;
+}
+
+.word-editor-details {
+  margin-top: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  padding: 10px 14px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.word-editor-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+  color: #c4b5fd;
+  list-style: none;
+}
+
+.word-editor-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.word-editor-details[open] summary {
+  margin-bottom: 12px;
+}
+
+.structure-panel {
+  margin-top: 20px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(160deg, rgba(20, 18, 28, 0.95), rgba(10, 9, 14, 0.98));
+}
+
+.structure-panel.hidden {
+  display: none !important;
+}
+
+.structure-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.structure-status {
+  font-size: 0.85rem;
+  color: #a89fc0;
+  margin: 0 0 12px;
+}
+
+.structure-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 340px;
+  overflow: auto;
+  margin-bottom: 14px;
+}
+
+.structure-row {
+  display: grid;
+  grid-template-columns: 120px 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.structure-row select,
+.structure-row input {
+  width: 100%;
+  font: inherit;
+  font-size: 0.82rem;
+  color: #f3f0ff;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
+.structure-row .sec-label-pill {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #c4b5fd;
+  opacity: 0.9;
+}
+
+.structure-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.meta-chip {
+  font-size: 0.72rem;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(167, 139, 250, 0.15);
+  color: #c4b5fd;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .structure-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.editor-foot {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 12px;
+}
+
+body.studio-video-active {
+  overflow: hidden;
+}

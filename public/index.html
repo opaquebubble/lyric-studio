@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lyric Studio — Transcribe → Video</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="studio.css" />
+  </head>
+  <body>
+    <div id="studio">
+      <!-- Module A: AudioShake dual transcription -->
+      <section id="module-transcribe" class="module module-transcribe">
+        <main class="shell">
+          <header>
+            <p class="eyebrow">Lyric Studio</p>
+            <h1>Drop a song → lyric video</h1>
+            <p class="sub">
+              AudioShake pulls <strong>full lines</strong> and <strong>word
+              timestamps</strong>, then opens the video editor with both —
+              already paired.
+            </p>
+          </header>
+
+          <section
+            id="dropzone"
+            class="dropzone"
+            tabindex="0"
+            role="button"
+            aria-label="Drop an MP3 or .vls project, or click to browse"
+          >
+            <div class="drop-inner">
+              <div class="icon" aria-hidden="true">♪</div>
+              <p class="drop-title">Drag & drop an MP3 or .vls</p>
+              <p class="drop-hint">
+                audio → dual transcription · <strong>.vls</strong> → open project in editor
+              </p>
+              <input
+                id="fileInput"
+                type="file"
+                accept="audio/mpeg,audio/mp3,.mp3,audio/*,.vls,application/json,application/vnd.visual-lyric-studio+json"
+                hidden
+              />
+            </div>
+          </section>
+
+          <div class="skip-row">
+            <a
+              href="/editor/?demo=1"
+              id="frontDemoBtn"
+              class="btn primary"
+              title="Load demo audio + dual SRT and open the editor"
+            >
+              Demo mode
+            </a>
+            <button type="button" id="skipMp3Btn" class="btn ghost">
+              Skip MP3 — I already have transcripts
+            </button>
+          </div>
+
+          <!-- Existing line + word SRT path (no AudioShake upload) -->
+          <section id="srtImport" class="srt-import hidden" aria-label="Import transcript files">
+            <div class="srt-import-head">
+              <div>
+                <p class="label">Import transcripts</p>
+                <p class="hint-inline">
+                  Drop your <strong>line</strong> and <strong>word</strong> SRT
+                  files · video editor opens when both are ready
+                </p>
+              </div>
+              <button type="button" id="srtImportCancel" class="btn ghost small">
+                Cancel
+              </button>
+            </div>
+
+            <div class="srt-drop-grid">
+              <div
+                id="linesDrop"
+                class="srt-drop"
+                tabindex="0"
+                role="button"
+                aria-label="Drop line-level SRT file"
+              >
+                <input
+                  id="linesFileInput"
+                  type="file"
+                  accept=".srt,.ass,.ssa,text/plain,application/x-subrip"
+                  hidden
+                />
+                <p class="srt-drop-badge">Lines</p>
+                <p class="srt-drop-title">Line-level SRT</p>
+                <p id="linesDropMeta" class="srt-drop-meta">
+                  Drop <code>*-lines.srt</code> or click
+                </p>
+              </div>
+
+              <div
+                id="wordsDrop"
+                class="srt-drop"
+                tabindex="0"
+                role="button"
+                aria-label="Drop word-level SRT file"
+              >
+                <input
+                  id="wordsFileInput"
+                  type="file"
+                  accept=".srt,.ass,.ssa,text/plain,application/x-subrip"
+                  hidden
+                />
+                <p class="srt-drop-badge words">Words</p>
+                <p class="srt-drop-title">Word-level SRT</p>
+                <p id="wordsDropMeta" class="srt-drop-meta">
+                  Drop <code>*-words.srt</code> or click
+                </p>
+              </div>
+            </div>
+
+            <div class="srt-import-actions">
+              <p id="srtImportStatus" class="srt-import-status">
+                Waiting for both files…
+              </p>
+              <button type="button" id="openFromSrtBtn" class="btn primary" disabled>
+                Open video editor
+              </button>
+            </div>
+
+            <p class="srt-import-note">
+              Optional: after the editor opens you can still attach audio with
+              <strong>+ Audio</strong>. Dual JSON also works if you drop one
+              <code>*-lyrics.json</code> on either box.
+            </p>
+          </section>
+
+          <section id="status" class="status hidden" aria-live="polite">
+            <div class="status-top">
+              <div class="spinner" aria-hidden="true"></div>
+              <div class="status-copy">
+                <p id="statusTitle" class="status-title">Working…</p>
+                <p id="statusDetail" class="status-detail"></p>
+              </div>
+            </div>
+            <div
+              id="pipelineBar"
+              class="pipeline-bar"
+              role="group"
+              aria-label="Transcription pipeline progress"
+            >
+              <div class="pipeline-segments" id="pipelineSegments">
+                <div class="pipeline-seg" data-step="upload" data-state="pending">
+                  <div class="pipeline-seg-fill"></div>
+                  <span class="pipeline-seg-label">Upload</span>
+                </div>
+                <div class="pipeline-seg" data-step="lines" data-state="pending">
+                  <div class="pipeline-seg-fill"></div>
+                  <span class="pipeline-seg-label">Lines</span>
+                </div>
+                <div class="pipeline-seg" data-step="words" data-state="pending">
+                  <div class="pipeline-seg-fill"></div>
+                  <span class="pipeline-seg-label">Words</span>
+                </div>
+                <div class="pipeline-seg" data-step="merge" data-state="pending">
+                  <div class="pipeline-seg-fill"></div>
+                  <span class="pipeline-seg-label">Merge</span>
+                </div>
+                <div class="pipeline-seg" data-step="ready" data-state="pending">
+                  <div class="pipeline-seg-fill"></div>
+                  <span class="pipeline-seg-label">Editor</span>
+                </div>
+              </div>
+              <ol class="pipeline-legend" id="pipelineLegend" aria-hidden="true">
+                <li data-step="upload">Upload audio</li>
+                <li data-step="lines">Line transcript</li>
+                <li data-step="words">Word alignment</li>
+                <li data-step="merge">Merge tracks</li>
+                <li data-step="ready">Open editor</li>
+              </ol>
+            </div>
+          </section>
+
+          <section id="error" class="error hidden" role="alert"></section>
+
+          <section id="results" class="results hidden">
+            <div class="file-row">
+              <div>
+                <p class="label">Source</p>
+                <p id="fileName" class="file-name"></p>
+                <p id="meta" class="meta"></p>
+              </div>
+              <div class="actions">
+                <button type="button" id="openVideoBtn" class="btn primary">
+                  Label sections → video
+                </button>
+                <button type="button" id="resetBtn" class="btn ghost">
+                  New file
+                </button>
+                <button
+                  type="button"
+                  id="dlLineSrt"
+                  class="btn ghost"
+                  title="One cue per sung line"
+                >
+                  Line SRT
+                </button>
+                <button
+                  type="button"
+                  id="dlSrt"
+                  class="btn ghost"
+                  title="One cue per word"
+                >
+                  Word SRT
+                </button>
+                <button
+                  type="button"
+                  id="dlJson"
+                  class="btn ghost"
+                  title="Lines + nested words JSON"
+                >
+                  Dual JSON
+                </button>
+              </div>
+            </div>
+
+            <details class="word-editor-details">
+              <summary>Edit words by line (optional)</summary>
+              <div class="editor-wrap">
+                <div class="editor-head">
+                  <div>
+                    <p class="label">Edit lyrics</p>
+                    <p class="hint-inline">
+                      Lines from transcription · words from alignment · click a
+                      word to edit
+                    </p>
+                  </div>
+                  <span id="wordCount" class="meta"></span>
+                </div>
+                <div id="editor" class="editor"></div>
+                <div class="editor-foot">
+                  <button type="button" id="addLine" class="btn ghost">
+                    + Add line
+                  </button>
+                  <button type="button" id="reopenVideoBtn" class="btn primary">
+                    Apply edits → label sections
+                  </button>
+                </div>
+              </div>
+            </details>
+          </section>
+
+          <!-- Song structure step (before video editor) -->
+          <section id="structurePanel" class="structure-panel hidden" aria-label="Song sections">
+            <div class="structure-head">
+              <div>
+                <p class="label">Song sections</p>
+                <p class="hint-inline">
+                  Free LLM labels verse / chorus / bridge from your timed lines.
+                  Those timestamps drive text plates &amp; looks in the editor.
+                </p>
+              </div>
+              <span id="structureSource" class="meta-chip">—</span>
+            </div>
+            <p id="structureStatus" class="structure-status">Analyzing structure…</p>
+            <div id="structureList" class="structure-list"></div>
+            <div class="structure-actions">
+              <button type="button" id="structureHeuristicBtn" class="btn ghost">
+                Use local analysis
+              </button>
+              <button type="button" id="structureRerunBtn" class="btn ghost">
+                Re-run AI
+              </button>
+              <button type="button" id="structureSkipBtn" class="btn ghost">
+                Skip
+              </button>
+              <button type="button" id="structureContinueBtn" class="btn primary" disabled>
+                Continue to video editor
+              </button>
+            </div>
+          </section>
+        </main>
+      </section>
+
+      <!-- Module B: Lyric Canvas video editor (iframe = clean module boundary) -->
+      <section id="module-video" class="module module-video hidden">
+        <div class="video-chrome">
+          <button type="button" id="backToTranscribe" class="btn ghost">
+            ← Transcript
+          </button>
+          <span class="video-chrome-label">Video editor · lines + word timings</span>
+        </div>
+        <iframe
+          id="videoFrame"
+          class="video-frame"
+          title="Lyric Canvas video editor"
+          src="about:blank"
+          allow="autoplay; fullscreen; clipboard-read; clipboard-write"
+          allowfullscreen
+        ></iframe>
+      </section>
+    </div>
+
+    <!-- Shared SRT/ASS parsers (also used by video editor) -->
+    <script src="editor/parsers.js"></script>
+    <script src="structure.js"></script>
+    <script src="app.js"></script>
+    <script src="studio.js"></script>
+  </body>
+</html>

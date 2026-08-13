@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lyric Canvas — Video module</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Bebas+Neue&family=Cabin+Sketch:wght@400;700&family=Caveat:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Fredoka:wght@400;500;600;700&family=Google+Sans+Code:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Londrina+Sketch&family=Outfit:wght@400;500;600;700;800&family=Reenie+Beanie&family=Sora:wght@400;500;600;700&family=Syne:wght@500;600;700;800&family=Titan+One&display=swap"
+      rel="stylesheet"
+    />
+    <!-- Edo SZ — Cloud 9 preset -->
+    <link href="https://fonts.cdnfonts.com/css/edo-sz" rel="stylesheet" />
+    <link rel="stylesheet" href="editor.css" />
+  </head>
+  <body data-module="lyric-canvas" class="embed-host">
+    <div id="app">
+      <!-- Landing / drop zone -->
+      <section id="landing" class="landing">
+        <div class="landing-glow" aria-hidden="true"></div>
+        <header class="landing-header">
+          <div class="logo">
+            <span class="logo-mark">◈</span>
+            <span class="logo-text">Lyric Canvas</span>
+          </div>
+          <p class="tagline">Drop lyrics. Get a video.</p>
+        </header>
+
+        <div
+          id="dropzone"
+          class="dropzone"
+          tabindex="0"
+          role="button"
+          aria-label="Drop line and/or word SRT files, or click to browse"
+        >
+          <div class="drop-visual" aria-hidden="true">
+            <div class="drop-orb"></div>
+            <div class="drop-lines">
+              <span></span><span></span><span></span>
+            </div>
+          </div>
+          <h1 class="drop-title">Drop lyrics files</h1>
+          <p class="drop-sub">
+            <strong>*-lines.srt</strong> + <strong>*-words.srt</strong> together
+            — or one file, lyric <strong>.json</strong>, or a <strong>.vls</strong> project
+          </p>
+          <p class="drop-hint">
+            lines drive display · words drive karaoke fill · multi-select OK · .vls = full project
+          </p>
+          <input
+            id="fileInput"
+            type="file"
+            accept=".srt,.ass,.ssa,.json,.vls,text/plain,application/x-subrip,application/json"
+            multiple
+            hidden
+          />
+        </div>
+
+        <div class="landing-footer">
+          <button type="button" id="loadDemo" class="btn primary" title="Load demo audio + dual SRT for testing">
+            Demo mode
+          </button>
+          <button type="button" id="loadSample" class="btn ghost">
+            Try dual-track sample
+          </button>
+          <label class="btn ghost file-btn" title="Open a Visual Lyric Studio project (.vls)">
+            Open .vls
+            <input
+              id="openVlsInputLanding"
+              type="file"
+              accept=".vls,application/json,application/vnd.visual-lyric-studio+json"
+              hidden
+            />
+          </label>
+          <span class="footer-meta">Runs fully in your browser · no upload · .vls projects</span>
+        </div>
+      </section>
+
+      <!-- Editor -->
+      <section id="editor" class="editor hidden">
+        <header class="topbar">
+          <div class="topbar-left">
+            <button type="button" id="backBtn" class="btn icon" title="New file">
+              ←
+            </button>
+            <div class="file-info">
+              <p id="projectName" class="project-name">Untitled</p>
+              <p id="cueMeta" class="cue-meta">0 cues</p>
+              <p id="pairHint" class="pair-hint hidden"></p>
+            </div>
+          </div>
+          <div class="topbar-right">
+            <label class="btn ghost file-btn" title="Add the other track (lines or words SRT)">
+              + Pair SRT
+              <input
+                id="pairInput"
+                type="file"
+                accept=".srt,.ass,.ssa,.json,text/plain,application/x-subrip,application/json"
+                hidden
+              />
+            </label>
+            <label class="btn ghost file-btn">
+              + Audio
+              <input
+                id="audioInput"
+                type="file"
+                accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac"
+                hidden
+              />
+            </label>
+            <button
+              type="button"
+              id="downloadSrtBtn"
+              class="btn ghost"
+              title="Download current lyrics as SRT (lines + words when dual)"
+            >
+              Download SRT
+            </button>
+            <button
+              type="button"
+              id="saveVlsBtn"
+              class="btn ghost"
+              title="Save project as a single-file .vls (lyrics, style, audio)"
+            >
+              Save .vls
+            </button>
+            <label
+              class="btn ghost file-btn"
+              id="openVlsBtn"
+              title="Open a Visual Lyric Studio project (.vls)"
+            >
+              Open .vls
+              <input
+                id="openVlsInput"
+                type="file"
+                accept=".vls,application/json,application/vnd.visual-lyric-studio+json"
+                hidden
+              />
+            </label>
+            <button
+              type="button"
+              id="negativeColorsBtn"
+              class="btn ghost"
+              title="Invert all colors on the master output (preview + export)"
+              aria-pressed="false"
+            >
+              Negative colors
+            </button>
+            <button type="button" id="exportBtn" class="btn primary">
+              Export video
+            </button>
+          </div>
+        </header>
+
+        <div class="workspace">
+          <!-- Preview stage -->
+          <div class="stage-col" id="stageCol">
+            <div class="stage-wrap" id="stageWrap" title="Click lyrics to edit">
+              <canvas id="stage" width="1920" height="1080"></canvas>
+              <div id="stageEmpty" class="stage-empty hidden">
+                No active line
+              </div>
+              <!-- On-canvas lyric edit (click preview text) -->
+              <div id="lyricOverlay" class="lyric-overlay hidden" aria-hidden="true">
+                <textarea
+                  id="lyricOverlayInput"
+                  class="lyric-overlay-input"
+                  rows="2"
+                  spellcheck="true"
+                  aria-label="Edit current lyric line"
+                ></textarea>
+                <p class="lyric-overlay-hint">Enter to save · Esc to cancel</p>
+              </div>
+              <button
+                type="button"
+                id="fullscreenBtn"
+                class="btn ghost stage-fs-btn"
+                title="Fullscreen preview (F)"
+                aria-pressed="false"
+                aria-label="Toggle fullscreen preview"
+              >
+                <span class="fs-icon" aria-hidden="true">⛶</span>
+                <span class="fs-label">Fullscreen</span>
+              </button>
+            </div>
+
+            <div class="transport">
+              <button type="button" id="playBtn" class="btn transport-play" title="Play / Pause (Space)">
+                ▶
+              </button>
+              <div class="time-readout">
+                <span id="timeCurrent">0:00.0</span>
+                <span class="time-sep">/</span>
+                <span id="timeTotal">0:00.0</span>
+              </div>
+              <div class="scrub-wrap">
+                <input
+                  id="scrub"
+                  type="range"
+                  min="0"
+                  max="1000"
+                  value="0"
+                  step="1"
+                  aria-label="Timeline"
+                />
+                <div id="cueMarks" class="cue-marks" aria-hidden="true"></div>
+              </div>
+              <select id="speedSelect" class="speed-select" title="Playback speed" aria-label="Speed">
+                <option value="0.5">0.5×</option>
+                <option value="1" selected>1×</option>
+                <option value="1.5">1.5×</option>
+                <option value="2">2×</option>
+              </select>
+              <button
+                type="button"
+                id="fullscreenBtnTransport"
+                class="btn ghost transport-fs-btn"
+                title="Fullscreen preview (F)"
+                aria-pressed="false"
+                aria-label="Toggle fullscreen preview"
+              >
+                ⛶
+              </button>
+            </div>
+
+            <!-- Word timing track — drag handles on each word (no separate editor UI) -->
+            <div class="word-timeline" id="wordTimeline">
+              <div class="word-timeline-bar">
+                <span class="word-timeline-label">Words</span>
+                <div class="word-timeline-zoom">
+                  <button type="button" id="wtZoomOut" class="btn ghost small" title="Zoom out">−</button>
+                  <button type="button" id="wtZoomIn" class="btn ghost small" title="Zoom in">+</button>
+                  <button type="button" id="wtFit" class="btn ghost small" title="Fit">Fit</button>
+                </div>
+              </div>
+              <div class="word-timeline-scroll" id="wordTimelineScroll">
+                <div class="word-timeline-inner" id="wordTimelineInner">
+                  <div class="word-timeline-track" id="wordTimelineTrack"></div>
+                  <div class="word-timeline-playhead" id="wordTimelinePlayhead"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Side panel -->
+          <aside class="panel">
+            <nav class="panel-tabs" role="tablist">
+              <button type="button" class="tab active" data-tab="style" role="tab">
+                Style
+              </button>
+              <button type="button" class="tab" data-tab="cues" role="tab">
+                Lyrics
+              </button>
+              <button type="button" class="tab" data-tab="bg" role="tab">
+                Scene
+              </button>
+            </nav>
+
+            <div id="tab-style" class="tab-panel active">
+              <div class="field-group">
+                <label class="field-label">Font</label>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="fontSelect">Family</label>
+                    <select id="fontSelect">
+                      <option value="Inter">Inter</option>
+                      <option value="Sora">Sora</option>
+                      <option value="Cormorant Garamond">Cormorant Garamond</option>
+                      <option value="Outfit">Outfit</option>
+                      <option value="Syne">Syne</option>
+                      <option value="Bebas Neue">Bebas Neue</option>
+                      <option value="Instrument Serif">Instrument Serif</option>
+                      <option value="DM Sans">DM Sans</option>
+                      <option value="JetBrains Mono">JetBrains Mono</option>
+                      <option value="Google Sans Code">Google Sans Code</option>
+                      <option value="Caveat">Caveat</option>
+                      <option value="Architects Daughter">Architects Daughter</option>
+                      <option value="Cabin Sketch">Cabin Sketch</option>
+                      <option value="Londrina Sketch">Londrina Sketch</option>
+                      <option value="Reenie Beanie">Reenie Beanie</option>
+                      <option value="Edo SZ">Edo SZ</option>
+                      <option value="Titan One">Titan One</option>
+                      <option value="Fredoka">Fredoka</option>
+                      <option value="Georgia">Georgia</option>
+                      <option value="Impact">Impact</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="fontSize">Size</label>
+                    <input id="fontSize" type="range" min="28" max="300" value="72" />
+                    <span id="fontSizeVal" class="range-val">72</span>
+                  </div>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="fontWeight">Weight</label>
+                    <select id="fontWeight">
+                      <option value="400">Regular</option>
+                      <option value="500">Medium</option>
+                      <option value="600">Semibold</option>
+                      <option value="700">Bold</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="letterSpacing">Tracking</label>
+                    <input id="letterSpacing" type="range" min="0" max="18" value="0" step="0.5" />
+                    <span id="letterSpacingVal" class="range-val">0</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label">Preset</label>
+                <div class="preset-actions">
+                  <button
+                    type="button"
+                    id="savePresetBtn"
+                    class="btn ghost small"
+                    title="Save all current style parameters into this browser’s preset list"
+                  >
+                    Save to library
+                  </button>
+                  <button
+                    type="button"
+                    id="exportPresetBtn"
+                    class="btn ghost small"
+                    title="Download a .vlsp preset file with every current style parameter"
+                  >
+                    Export preset file
+                  </button>
+                  <label
+                    class="btn ghost small file-btn"
+                    title="Open a .vlsp / .json preset file and load all parameters"
+                  >
+                    Import preset file
+                    <input
+                      id="importPresetInput"
+                      type="file"
+                      accept=".vlsp,.json,application/json"
+                      hidden
+                    />
+                  </label>
+                </div>
+                <div id="presetGrid" class="preset-grid"></div>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label">Animation</label>
+                <div id="animGrid" class="chip-grid"></div>
+                <div class="field" style="margin-top: 0.65rem">
+                  <label for="lineHoldSec">Hold after sung</label>
+                  <input id="lineHoldSec" type="range" min="0" max="30" value="8" step="1" />
+                  <span id="lineHoldSecVal" class="range-val">0.8s</span>
+                  <p class="cues-hint" style="margin-top: 0.35rem">
+                    How long the line stays on screen after its end time.
+                    Clamped by the next line so lyrics never overlap.
+                  </p>
+                </div>
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="textColor">Text</label>
+                  <input id="textColor" type="color" value="#a3a3a3" />
+                </div>
+                <div class="field">
+                  <label for="accentColor">Accent</label>
+                  <input id="accentColor" type="color" value="#f5f5f5" />
+                </div>
+                <div class="field">
+                  <label for="shadowStrength">Depth</label>
+                  <input id="shadowStrength" type="range" min="0" max="40" value="18" />
+                </div>
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="alignSelect">Align</label>
+                  <select id="alignSelect">
+                    <option value="center">Center</option>
+                    <option value="left">Left</option>
+                    <option value="right">Right</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="vPos">Vertical</label>
+                  <input id="vPos" type="range" min="15" max="85" value="72" />
+                  <span id="vPosVal" class="range-val">72%</span>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="maxWidth">Max line width</label>
+                <input id="maxWidth" type="range" min="40" max="95" value="78" />
+                <span id="maxWidthVal" class="range-val">78%</span>
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="textTransform">Case</label>
+                  <select id="textTransform">
+                    <option value="none">As written</option>
+                    <option value="uppercase">Uppercase</option>
+                    <option value="lowercase">Lowercase</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="vignette">Vignette</label>
+                  <input id="vignette" type="range" min="0" max="100" value="0" />
+                  <span id="vignetteVal" class="range-val">0%</span>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="textOutline">Outline</label>
+                <input id="textOutline" type="range" min="0" max="100" value="45" />
+                <span id="textOutlineVal" class="range-val">45%</span>
+              </div>
+            </div>
+
+            <div id="tab-cues" class="tab-panel">
+              <div class="cues-toolbar">
+                <input
+                  id="cueSearch"
+                  type="search"
+                  placeholder="Filter lyrics…"
+                  autocomplete="off"
+                />
+                <span id="cueCount" class="meta-chip">0</span>
+              </div>
+              <p class="cues-hint">
+                Edit line or word text below. Select a word → pick an effect —
+                it fires on that word’s timestamp while sung.
+              </p>
+              <div id="effectBar" class="effect-bar hidden">
+                <div class="effect-bar-head">
+                  <span id="effectBarLabel" class="effect-bar-label">Word effect</span>
+                  <button type="button" id="effectBarClear" class="btn ghost small">
+                    Clear
+                  </button>
+                </div>
+                <div id="effectGrid" class="chip-grid effect-grid"></div>
+              </div>
+              <div id="cueList" class="cue-list"></div>
+            </div>
+
+            <div id="tab-bg" class="tab-panel">
+              <div class="field-group">
+                <label class="field-label">Background</label>
+                <div id="bgGrid" class="preset-grid bg-grid"></div>
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="bgColor1">Color A</label>
+                  <input id="bgColor1" type="color" value="#0f0a1a" />
+                </div>
+                <div class="field">
+                  <label for="bgColor2">Color B</label>
+                  <input id="bgColor2" type="color" value="#2a1458" />
+                </div>
+                <div class="field">
+                  <label for="bgColor3">Color C</label>
+                  <input
+                    id="bgColor3"
+                    type="color"
+                    value="#4c1d95"
+                    title="Third color for gradients / multi-stop backgrounds"
+                  />
+                </div>
+              </div>
+
+              <div class="field-group grad-editor" id="gradEditor">
+                <label class="field-label">Gradient stops</label>
+                <p class="cues-hint">
+                  Drag nodes to set where A, B, and C land on the ramp — spacing controls band length.
+                  Softness eases the blend; angle rotates the slant (135° = cinematic).
+                </p>
+                <div
+                  id="gradBar"
+                  class="grad-bar"
+                  role="group"
+                  aria-label="Gradient stop positions"
+                >
+                  <div id="gradBarTrack" class="grad-bar-track"></div>
+                  <button
+                    type="button"
+                    id="gradNodeA"
+                    class="grad-node"
+                    data-stop="A"
+                    title="Color A position"
+                    aria-label="Color A stop"
+                  >
+                    <span>A</span>
+                  </button>
+                  <button
+                    type="button"
+                    id="gradNodeB"
+                    class="grad-node"
+                    data-stop="B"
+                    title="Color B position"
+                    aria-label="Color B stop"
+                  >
+                    <span>B</span>
+                  </button>
+                  <button
+                    type="button"
+                    id="gradNodeC"
+                    class="grad-node"
+                    data-stop="C"
+                    title="Color C position"
+                    aria-label="Color C stop"
+                  >
+                    <span>C</span>
+                  </button>
+                </div>
+                <div class="grad-bar-meta">
+                  <span id="gradStopAVal">A 0%</span>
+                  <span id="gradStopBVal">B 50%</span>
+                  <span id="gradStopCVal">C 100%</span>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="gradSoftness">Softness</label>
+                    <input
+                      id="gradSoftness"
+                      type="range"
+                      min="0"
+                      max="100"
+                      value="30"
+                      step="1"
+                    />
+                    <span id="gradSoftnessVal" class="range-val">30%</span>
+                  </div>
+                  <div class="field">
+                    <label for="gradAngle">Angle</label>
+                    <input
+                      id="gradAngle"
+                      type="range"
+                      min="0"
+                      max="360"
+                      value="135"
+                      step="1"
+                    />
+                    <span id="gradAngleVal" class="range-val">135°</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="bgSpeed">Motion speed</label>
+                  <input id="bgSpeed" type="range" min="0.15" max="2.5" step="0.05" value="1" />
+                  <span id="bgSpeedVal" class="range-val">1</span>
+                </div>
+                <div class="field">
+                  <label for="bgIntensity">Intensity</label>
+                  <input id="bgIntensity" type="range" min="0" max="100" value="55" />
+                  <span id="bgIntensityVal" class="range-val">55%</span>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="bgGrain">Grain</label>
+                <input id="bgGrain" type="range" min="0" max="100" value="0" />
+                <span id="bgGrainVal" class="range-val">0%</span>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label">Bass shake</label>
+                <p class="cues-hint">
+                  Bass-triggered motion for every project — not demo-only.
+                  <strong>Lyrics</strong> work on any preset (default on for schematic graph looks).
+                  <strong>Word shuffle</strong> independently jostles each word (stop-motion keyframes) on bass.
+                  Frame / grid / numbers / fill / labels apply when the schematic graph is the background.
+                  100% = default · 0% = off · 200% = double. Included in preset export &amp; .vls.
+                </p>
+                <div class="field">
+                  <label for="shakeMaster">Master</label>
+                  <input id="shakeMaster" type="range" min="0" max="200" value="100" step="5" />
+                  <span id="shakeMasterVal" class="range-val">100%</span>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="shakeLyrics">Lyrics</label>
+                    <input id="shakeLyrics" type="range" min="0" max="200" value="100" step="5" />
+                    <span id="shakeLyricsVal" class="range-val">100%</span>
+                  </div>
+                  <div class="field">
+                    <label for="wordShuffle">Word shuffle</label>
+                    <input id="wordShuffle" type="range" min="0" max="200" value="0" step="5" />
+                    <span id="wordShuffleVal" class="range-val">0%</span>
+                  </div>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="shakeFrame">Frame</label>
+                    <input id="shakeFrame" type="range" min="0" max="200" value="100" step="5" />
+                    <span id="shakeFrameVal" class="range-val">100%</span>
+                  </div>
+                  <div class="field">
+                    <label for="wordShuffleFps">Shuffle fps</label>
+                    <input id="wordShuffleFps" type="range" min="4" max="24" value="10" step="1" />
+                    <span id="wordShuffleFpsVal" class="range-val">10</span>
+                  </div>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="shakeGrid">Grid</label>
+                    <input id="shakeGrid" type="range" min="0" max="200" value="100" step="5" />
+                    <span id="shakeGridVal" class="range-val">100%</span>
+                  </div>
+                  <div class="field">
+                    <label for="shakeNumbers">Numbers</label>
+                    <input id="shakeNumbers" type="range" min="0" max="200" value="100" step="5" />
+                    <span id="shakeNumbersVal" class="range-val">100%</span>
+                  </div>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="shakePlot">Fill &amp; curve</label>
+                    <input id="shakePlot" type="range" min="0" max="200" value="100" step="5" />
+                    <span id="shakePlotVal" class="range-val">100%</span>
+                  </div>
+                  <div class="field">
+                    <label for="shakeLabels">Labels</label>
+                    <input id="shakeLabels" type="range" min="0" max="200" value="100" step="5" />
+                    <span id="shakeLabelsVal" class="range-val">100%</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="textBackdrop">Text plate</label>
+                  <select id="textBackdrop">
+                    <option value="none">None</option>
+                    <option value="soft">Soft</option>
+                    <option value="pill">Pill</option>
+                    <option value="bar">Bar</option>
+                    <option value="frame">Frame</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="textBackdropOpacity">Plate opacity</label>
+                  <input id="textBackdropOpacity" type="range" min="0" max="80" value="32" />
+                  <span id="textBackdropOpacityVal" class="range-val">32%</span>
+                </div>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label">Song sections</label>
+                <p class="cues-hint">
+                  From Studio structure labels — data is kept for seeking &amp;
+                  later features. Section-based visual changes are off by default.
+                </p>
+                <div id="sectionList" class="section-list"></div>
+              </div>
+
+              <div class="field">
+                <label for="particleToggle" class="check-label">
+                  <input id="particleToggle" type="checkbox" checked />
+                  Floating particles
+                </label>
+              </div>
+              <div class="field">
+                <label for="pulseToggle" class="check-label">
+                  <input id="pulseToggle" type="checkbox" checked />
+                  Beat-style pulse on line change
+                </label>
+              </div>
+              <div class="field">
+                <label for="showProgress" class="check-label">
+                  <input id="showProgress" type="checkbox" checked />
+                  Progress bar
+                </label>
+              </div>
+              <div class="field">
+                <label for="letterboxToggle" class="check-label">
+                  <input id="letterboxToggle" type="checkbox" />
+                  Letterbox bars
+                </label>
+              </div>
+              <div class="field" id="letterboxSizeField">
+                <label for="letterboxSize">Letterbox height</label>
+                <input
+                  id="letterboxSize"
+                  type="range"
+                  min="2"
+                  max="20"
+                  value="8"
+                  step="1"
+                />
+                <span id="letterboxSizeVal" class="range-val">8%</span>
+              </div>
+
+              <div class="field">
+                <label class="field-label">Custom background image</label>
+                <label class="btn ghost file-btn full">
+                  Choose image…
+                  <input
+                    id="bgImageInput"
+                    type="file"
+                    accept="image/*"
+                    hidden
+                  />
+                </label>
+                <button type="button" id="clearBgImage" class="btn ghost small hidden">
+                  Clear image
+                </button>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- Export overlay -->
+      <div id="exportOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+        <div class="overlay-card">
+          <h2 id="exportTitle">Export video</h2>
+          <p class="overlay-sub">
+            Offline encode (WebCodecs) when available — much faster than realtime.
+            Falls back to WebM capture if needed.
+          </p>
+          <div class="export-opts">
+            <div class="field">
+              <label for="exportRes">Resolution</label>
+              <select id="exportRes">
+                <option value="1280x720">720p (faster)</option>
+                <option value="1920x1080" selected>1080p</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="exportFps">Frame rate</label>
+              <select id="exportFps">
+                <option value="24" selected>24 fps (faster)</option>
+                <option value="30">30 fps</option>
+                <option value="60">60 fps</option>
+              </select>
+            </div>
+          </div>
+          <div id="exportProgress" class="export-progress hidden">
+            <div class="progress-track">
+              <div id="exportBar" class="progress-bar"></div>
+            </div>
+            <p id="exportStatus" class="export-status">Preparing…</p>
+          </div>
+          <div class="overlay-actions">
+            <button type="button" id="exportCancel" class="btn ghost">Cancel</button>
+            <button type="button" id="exportStart" class="btn primary">Start export</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Toast -->
+      <div id="toast" class="toast hidden" role="status"></div>
+    </div>
+
+    <script src="parsers.js"></script>
+    <script src="renderer.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

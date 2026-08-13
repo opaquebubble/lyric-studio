@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Launch Lyric Studio</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0c0b10;
+        --fg: #f4f0ea;
+        --muted: #9a948a;
+        --accent: #c4b5fd;
+        --card: rgba(255, 255, 255, 0.04);
+        --border: rgba(255, 255, 255, 0.1);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        font-family: "SF Pro Text", system-ui, -apple-system, sans-serif;
+        background:
+          radial-gradient(ellipse 80% 50% at 50% -10%, rgba(124, 58, 237, 0.22), transparent),
+          var(--bg);
+        color: var(--fg);
+        padding: 1.5rem;
+      }
+      .card {
+        width: min(28rem, 100%);
+        padding: 2rem 1.75rem 1.5rem;
+        border-radius: 1.25rem;
+        border: 1px solid var(--border);
+        background: var(--card);
+        backdrop-filter: blur(12px);
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+        text-align: center;
+      }
+      .mark {
+        font-size: 1.75rem;
+        letter-spacing: 0.08em;
+        color: var(--accent);
+        margin-bottom: 0.35rem;
+      }
+      h1 {
+        margin: 0 0 0.4rem;
+        font-size: 1.45rem;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+      p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.95rem;
+        line-height: 1.45;
+      }
+      #status {
+        margin-top: 1.25rem;
+        font-size: 0.9rem;
+        color: var(--fg);
+        min-height: 1.4em;
+      }
+      .dot {
+        display: inline-block;
+        width: 0.5rem;
+        height: 0.5rem;
+        border-radius: 50%;
+        background: var(--accent);
+        margin-right: 0.45rem;
+        animation: pulse 1s ease-in-out infinite;
+        vertical-align: middle;
+      }
+      @keyframes pulse {
+        0%,
+        100% {
+          opacity: 0.35;
+        }
+        50% {
+          opacity: 1;
+        }
+      }
+      .actions {
+        margin-top: 1.35rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.55rem;
+      }
+      a.btn,
+      button.btn {
+        appearance: none;
+        border: 1px solid var(--border);
+        background: rgba(196, 181, 253, 0.12);
+        color: var(--fg);
+        font: inherit;
+        font-size: 0.92rem;
+        font-weight: 500;
+        padding: 0.7rem 1rem;
+        border-radius: 0.7rem;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      a.btn.primary,
+      button.btn.primary {
+        background: linear-gradient(135deg, #7c3aed, #5b21b6);
+        border-color: transparent;
+      }
+      a.btn:hover,
+      button.btn:hover {
+        filter: brightness(1.08);
+      }
+      .hint {
+        margin-top: 1rem;
+        font-size: 0.78rem;
+        color: var(--muted);
+        opacity: 0.9;
+      }
+      .hidden {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="mark">◈</div>
+      <h1>Lyric Studio</h1>
+      <p>Double‑click this file to launch the app.</p>
+      <p id="status"><span class="dot"></span>Checking server…</p>
+      <div class="actions">
+        <a
+          id="startLink"
+          class="btn primary"
+          href="Start Lyric Studio.command"
+        >
+          Start server &amp; open app
+        </a>
+        <button type="button" id="retryBtn" class="btn hidden">Try again</button>
+      </div>
+      <p class="hint">
+        First time: macOS may ask to open Terminal — click Allow / Open.
+        Keep the Terminal window open while you work.
+      </p>
+    </div>
+
+    <script>
+      (function () {
+        const PORT = 3847;
+        const APP_URL = "http://localhost:" + PORT + "/";
+        const statusEl = document.getElementById("status");
+        const startLink = document.getElementById("startLink");
+        const retryBtn = document.getElementById("retryBtn");
+
+        function setStatus(html) {
+          statusEl.innerHTML = html;
+        }
+
+        async function serverUp() {
+          // file:// → localhost is cross-origin; no-cors succeeds only if something answers
+          try {
+            await fetch(APP_URL + "?_=" + Date.now(), {
+              method: "GET",
+              cache: "no-store",
+              mode: "no-cors",
+            });
+            return true;
+          } catch (_) {
+            return false;
+          }
+        }
+
+        function goToApp() {
+          setStatus("Opening Lyric Studio…");
+          window.location.replace(APP_URL);
+        }
+
+        function triggerServerStart() {
+          // Navigate the hidden approach: click the same-folder .command
+          // (Finder / Safari will hand it to Terminal on macOS)
+          try {
+            startLink.click();
+          } catch (_) {}
+        }
+
+        async function waitForServer(maxMs) {
+          const start = Date.now();
+          while (Date.now() - start < maxMs) {
+            if (await serverUp()) return true;
+            await new Promise((r) => setTimeout(r, 400));
+          }
+          return false;
+        }
+
+        async function boot() {
+          setStatus('<span class="dot"></span>Checking server…');
+          if (await serverUp()) {
+            goToApp();
+            return;
+          }
+
+          setStatus(
+            '<span class="dot"></span>Starting server… (approve Terminal if asked)'
+          );
+          // Brief delay so the page paints, then kick the .command
+          setTimeout(triggerServerStart, 250);
+
+          const ok = await waitForServer(25000);
+          if (ok) {
+            goToApp();
+            return;
+          }
+
+          setStatus(
+            "Server not up yet. Click the button below, then return here."
+          );
+          retryBtn.classList.remove("hidden");
+        }
+
+        startLink.addEventListener("click", () => {
+          setStatus('<span class="dot"></span>Starting… waiting for server…');
+          waitForServer(30000).then((ok) => {
+            if (ok) goToApp();
+            else {
+              setStatus(
+                "Still waiting. Check the Terminal window for errors (Node installed?)."
+              );
+              retryBtn.classList.remove("hidden");
+            }
+          });
+        });
+
+        retryBtn.addEventListener("click", () => {
+          retryBtn.classList.add("hidden");
+          boot();
+        });
+
+        // Auto-launch on open
+        boot();
+      })();
+    </script>
+  </body>
+</html>
