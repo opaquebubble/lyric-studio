@@ -8,9 +8,11 @@
 
 [functions]
   node_bundler = "esbuild"
-  # Multiphase transcription: each call should finish in seconds.
-  # Raise on Pro if needed (default free ~10s, Pro ~26s).
-  timeout = 26
+  # Multiphase transcription: each call finishes in seconds (platform default timeout is fine).
+
+# Optional per-function settings (do not put bare timeout= under [functions] — Netlify rejects it)
+[functions.api]
+  included_files = ["lib/**"]
 
 [build.environment]
   NODE_VERSION = "20"
